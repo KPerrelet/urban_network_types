@@ -1,99 +1,44 @@
 library(dplyr)
 library(tidyr)
-library(stringr)
 library(ggplot2)
 library(ggpubr)
-library(legendry)
 
-### 1. Load fauna occurrences, taxonomy, and site covariates
-# fauna_matrix: species per site matrix for the observed animal taxa.
-# fauna_taxonomy: taxonomy table (genus/family/order) for the observed animal taxa.
-# covariates: per-site covariates.
-fauna_matrix <- read.csv("data/01_raw/fauna_matrix.csv", check.names = FALSE)
-fauna_taxonomy <- read.csv("data/01_raw/fauna_taxo.csv", check.names = FALSE)
-covariates <- read.csv("data/01_raw/covariates.csv")
+### 1. Load food-web properties
+# foodweb_properties: per-site network metrics produced by the food-web metrics script.
+# Each metric has an observed value and a corresponding `.rand` null-model value. Their distributions are compared for each focal network type.
+foodweb_properties <- read.csv("data/02_processed/fw_properties.csv")
 
-# Define the taxonomic groups displayed in the community-composition figure.
-# Some groups include taxa reported at family rank in the taxonomy table.
-taxonomic_groups <- list(Hemiptera = c("Hemiptera", "Heteroptera", "Cicadellidae", "Aphididae", "Miridae", "Aphrophoridae"),
-                         Hymenoptera = c("Hymenoptera", "Eulophidae"),
-                         Diptera = c("Diptera", "Chironomidae"),
-                         Coleoptera = c("Coleoptera", "Carabidae", "Coccinellidae"),
-                         Arachnida = c("Araneae", "Opiliones", "Arachnida", "Cheiracanthiidae"),
-                         Gastropoda = c("Gastropoda", "Stylommatophora"),
-                         Collembola = "Collembola",
-                         Orthoptera = "Orthoptera",
-                         Acari = "Acari",
-                         "Other taxa" = c("Thysanoptera", "Psocoptera", "Neuroptera", "Thripidae", "Isopoda", "Dermaptera", "Blattodea", "Insecta",
-                                          "Lepidoptera", "Ephemeroptera", "Plecoptera", "Trichoptera", "Polyxenida", "Lithobiomorpha", "Julida"))
+### 2. Reshape observed and null-model metrics for plotting
+metric_labels <- c(modularity = "Modularity",
+                   nestedness = "Nestedness",
+                   r50 = "Robustness",
+                   median_degree = "Median (degree)",
+                   skew_degree = "Skewness (degree)",
+                   cv_degree = "CV (degree)")
 
-### 2. Calculate taxonomic composition for every site
-# For each site, calculate the fraction of observed fauna genera belonging to each focal taxonomic group. Fractions are relative to total fauna richness.
-calculate_community_composition <- function(species_matrix,
-                                            taxonomy,
-                                            covariates,
-                                            taxonomic_groups) {
-  
-  composition_results <- vector("list", nrow(species_matrix))
-  
-  for (site_index in seq_len(nrow(species_matrix))) {
-    
-    site_id <- species_matrix$ugs[site_index]
-    message("Processing site: ", site_id)
-    
-    present_taxa <- species_matrix[site_index, ] %>%
-      select(-ugs) %>%
-      select(where(~ .x >= 1)) %>%
-      colnames()
-    
-    species_richness <- length(present_taxa)
-    
-    group_counts <- sapply(taxonomic_groups, function(group_orders) {
-      group_genera <- taxonomy$genus[taxonomy$order %in% group_orders]
-      sum(present_taxa %in% group_genera)
-    })
-    
-    composition_results[[site_index]] <- data.frame(ugs = site_id,
-                                                    setNames(as.list(group_counts / species_richness),
-                                                             paste0("fraction_", make.names(names(group_counts), unique = TRUE))))
-  }
-  
-  composition_data <- bind_rows(composition_results) %>%
-    merge(covariates, by = "ugs") 
-  
-  composition_data %>%
-    pivot_longer(cols = starts_with("fraction_"),
-                 names_to = "taxonomic_group",
-                 values_to = "proportion") %>%
-    
-    arrange(ugs_type) %>%
-    mutate(ugs = stringr::str_split_fixed(ugs, "_", 3)[, 2], 
-           ugs_type = interaction(ugs, ugs_type, sep = "_"), 
-           taxonomic_group = recode(taxonomic_group,
-                                    fraction_Hemiptera = "Hemiptera",
-                                    fraction_Hymenoptera = "Hymenoptera",
-                                    fraction_Diptera = "Diptera",
-                                    fraction_Coleoptera = "Coleoptera",
-                                    fraction_Arachnida = "Arachnida",
-                                    fraction_Gastropoda = "Gastropoda",
-                                    fraction_Collembola = "Collembola",
-                                    fraction_Orthoptera = "Orthoptera",
-                                    fraction_Acari = "Acari",
-                                    fraction_Other.taxa = "Other taxa")) %>%
-    arrange(ugs_type)
-}
+foodweb_properties_long <- foodweb_properties %>%
+  pivot_longer(cols = all_of(c(names(metric_labels), paste0(names(metric_labels), "_null_mean"))),
+               names_to = "metric_name",
+               values_to = "value") %>%
+  mutate(model_type = if_else(grepl("\\_null_mean$", metric_name), "Null", "Observed"),
+    metric = sub("\\_null_mean$", "", metric_name),
+    model_type = factor(model_type, levels = c("Observed", "Null")),
+    type = factor(type, levels = c("Combined", "Bipartite", "Multitrophic")))
 
-community_composition <- calculate_community_composition(
-  species_matrix = fauna_matrix,
-  taxonomy = fauna_taxonomy,
-  covariates = covariates,
-  taxonomic_groups = taxonomic_groups
-)
-
-### 3. Figure S10: taxonomic composition of fauna communities
-ggplot(community_composition, aes(x = ugs_type, y = proportion, fill = taxonomic_group)) + 
-  geom_bar(stat = "identity") + 
-  labs(x = "", y = "% of community") + 
-  scale_x_discrete(guide = guide_axis_nested(angle = 45, key = key_range_auto(sep = "_"))) + 
-  scale_fill_brewer(palette = "Set3", name = "") + 
-  theme_pubr(base_size = 16) 
+### 3. Figure S10: observed versus null-model metric distributions
+ggplot(foodweb_properties_long, aes(x = value, fill = model_type)) +
+  geom_density(alpha = 0.5) +
+  facet_wrap(metric ~ type,
+             scales = "free",
+             nrow = 6,
+             ncol = 3,
+             axis.labels = "margins",
+             labeller = labeller(.multi_line = FALSE,
+                                 metric = metric_labels)) +
+  labs(x = NULL, y = "Density", fill = NULL) +
+  theme_pubr(base_size = 16) +
+  theme(strip.background = element_blank(),
+        strip.text.y = element_text(size = 14),
+        strip.text.x = element_text(size = 14),
+        panel.spacing.x = unit(1, "lines"),
+        legend.position = "top")

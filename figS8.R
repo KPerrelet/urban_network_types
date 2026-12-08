@@ -1,69 +1,105 @@
 library(dplyr)
+library(tidyr)
 library(ggplot2)
+library(ggpubr)
+library(broom)
 
-### 1. Load food-web properties and environmental covariates
-# foodweb_properties: per-site network metrics produced by the food-web metrics script.
-# covariates: per-site covariates.
-foodweb_properties <- read.csv("data/02_processed/fw_properties.csv")
+### 1. Load inferred and observed bipartite food-web data
+# inferred_foodweb_properties: per-site network metrics produced by the food-web metrics script.
+# observed_foodweb_properties: per-site network metrics produced by the food-web metrics script.
+# The inferred (metaweb-based) and independently observed food-web properties are each tested against the same environmental covariates.
+inferred_foodweb_properties <- read.csv("data/02_processed/fw_properties.csv") %>% filter(type == "Bipartite")
+observed_foodweb_properties <- read.csv("data/02_processed/observed_fw_properties.csv")
 covariates <- read.csv("data/01_raw/covariates.csv")
 
-foodweb_properties <- merge(foodweb_properties, covariates)
+inferred_foodweb_properties <- merge(inferred_foodweb_properties, covariates)
+observed_foodweb_properties <- merge(observed_foodweb_properties, covariates)
 
-metric_labels <- c(median_degree_z = "Median (z)",
-                   skew_degree_z = "Skewness (z)",
-                   cv_degree_z = "Coefficient of variation (z)")
+combined_foodweb_properties <- bind_rows(mutate(inferred_foodweb_properties, data_source = "Metaweb"),
+                                         mutate(observed_foodweb_properties, data_source = "Observed"))
 
-### 2. Calculate correlations among degree-distribution metrics
-# For each network type, calculate pairwise Pearson correlations between median, skewness, and coefficient-of-variation degree metrics. 
-calculate_metric_correlations <- function(data, metrics) {
-  
-  metric_pairs <- combn(metrics, 2, simplify = FALSE)
-  
-  bind_rows(lapply(metric_pairs, function(metric_pair) {
-    
-    metric_1 <- metric_pair[1]
-    metric_2 <- metric_pair[2]
-    
-    complete_rows <- complete.cases(data[[metric_1]], data[[metric_2]])
-    
-    correlation_test <- cor.test(data[[metric_1]][complete_rows],
-                                 data[[metric_2]][complete_rows],
-                                 method = "pearson")
-    
-    data.frame(metric_1 = metric_1,
-               metric_2 = metric_2,
-               correlation = unname(correlation_test$estimate),
-               p_value = correlation_test$p.value)
-  }))
-}
+### 2. Define structural metrics and environmental predictors
+foodweb_metrics <- c("connectance",
+                     "nestedness",
+                     "modularity",
+                     "r50",
+                     "median_degree_z",
+                     "skew_degree_z",
+                     "cv_degree_z")
 
-correlation_data <- foodweb_properties %>%
-  group_by(type) %>%
-  group_modify(~ calculate_metric_correlations(.x, names(metric_labels))) %>%
+environmental_covariates <- c("impervious_1000",
+                              "no.plants",
+                              "prop.nonnative",
+                              "prop.wood",
+                              "maint_disturbance",
+                              "maint_time")
+
+### 3. Fit metric-covariate models for inferred and observed food webs
+# For each food-web data source, metric, and covariate, fit a linear model and  extract the covariate coefficient and 95% confidence interval. 
+coefficient_data <- combined_foodweb_properties %>%
+  pivot_longer(cols = all_of(foodweb_metrics),
+               names_to = "metric",
+               values_to = "metric_value") %>%
+  pivot_longer(cols = all_of(environmental_covariates),
+               names_to = "covariate",
+               values_to = "covariate_value") %>%
+  mutate(covariate = factor(covariate, levels = rev(environmental_covariates)), 
+         metric = factor(metric, levels = foodweb_metrics)) %>%
+  group_by(covariate, data_source) %>%
+  mutate(covariate_scaled = as.numeric(scale(covariate_value))) %>%
+  group_by(data_source, metric, covariate) %>%
+  do(tidy(lm(metric_value ~ covariate_scaled, data = .),
+          conf.int = TRUE,
+          conf.level = 0.95)) %>%
+  filter(term == "covariate_scaled") %>%
   ungroup() %>%
-  mutate(significance = case_when(p_value < 0.001 ~ "***",
-                                  p_value < 0.01 ~ "**",
-                                  p_value < 0.05 ~ "*",
+  mutate(significance = case_when(p.value < 0.001 ~ "***",
+                                  p.value < 0.01 ~ "**",
+                                  p.value < 0.05 ~ "*",
+                                  p.value < 0.1 ~ "·",
                                   TRUE ~ ""),
-    metric_1 = recode(metric_1, !!!metric_labels),
-    metric_2 = recode(metric_2, !!!metric_labels),
-    metric_1 = factor(metric_1, levels = unname(metric_labels)),
-    metric_2 = factor(metric_2, levels = unname(metric_labels)),
-    type = factor(type, levels = c("Bipartite", "Multitrophic", "Combined")),
-    correlation_label = if_else(p_value < 0.05, paste0(round(correlation, 2), significance), ""))
+         significance_category = if_else(p.value < 0.1, "Significant", "NS"))
 
-# 3. Figure S8: correlations among degree-distribution metrics
-ggplot(correlation_data, aes(x = metric_1, y = metric_2, fill = correlation)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = correlation_label), size = 5) +
-  scale_fill_gradient2(limits = c(-1, 1),
-                       low = "#2166ac",
-                       mid = "white",
-                       high = "#b2182b") +
-  facet_wrap(~ type) +
-  labs(fill = "Correlation") +
-  coord_fixed() +
-  theme_minimal(base_size = 16) +
-  theme(axis.title = element_blank(),
-        axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
-        strip.text = element_text(size = 16))
+### 4. Compare effect directions and statistical significance
+# Each metric-covariate relationship is classified according to whether inferred and observed networks show the same effect direction and significance pattern.
+direction_significance_data <- coefficient_data %>%
+  mutate(significant_raw = p.value < 0.05,
+         direction = case_when(estimate > 0 ~ "Positive",
+                               estimate < 0 ~ "Negative",
+                               estimate == 0 ~ "Zero")) %>%
+  select(metric, covariate, data_source, estimate, p.value, significant_raw, direction) %>%
+  pivot_wider(names_from = data_source,
+              values_from = c(estimate, p.value, significant_raw, direction),
+              names_sep = "_") %>%
+  mutate(direction_agreement = case_when(is.na(direction_Metaweb) | is.na(direction_Observed) ~ NA_character_,
+                                         direction_Metaweb == direction_Observed ~ "Same trend",
+                                         TRUE ~ "Different trend"),
+         significance_pattern = case_when(significant_raw_Metaweb & significant_raw_Observed ~ "both significant",
+                                          significant_raw_Observed & !significant_raw_Metaweb ~ "observed-only significant",
+                                          significant_raw_Metaweb & !significant_raw_Observed ~ "inferred-only significant",
+                                          !significant_raw_Metaweb & !significant_raw_Observed ~ "Neither significant"),
+         agreement_class = case_when(significance_pattern == "Neither significant" ~ "Neither significant",
+                                     TRUE ~ paste(direction_agreement, significance_pattern, sep = ", ")))
+
+direction_significance_summary <- direction_significance_data %>%
+  filter(!is.na(agreement_class)) %>%
+  count(agreement_class) %>%
+  mutate(agreement_class = factor(agreement_class,
+                                  levels = c("Neither significant",
+                                             "Same trend, both significant",
+                                             "Same trend, observed-only significant",
+                                             "Same trend, inferred-only significant",
+                                             "Different trend, both significant",
+                                             "Different trend, observed-only significant",
+                                             "Different trend, inferred-only significant")))
+
+### 5. Figure S8: agreement between inferred and observed effects
+ggplot(direction_significance_summary, aes(x = agreement_class, y = n)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(aes(label = n), vjust = -0.4, size = 5) +
+  theme_pubr(base_size = 14) +
+  labs(x = NULL,
+       y = "Number of metric-covariate tests") +
+  theme(axis.text.x = element_text(angle = 45,
+                                   hjust = 1,
+                                   vjust = 1))

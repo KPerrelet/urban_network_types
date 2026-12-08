@@ -275,9 +275,9 @@ rich_effects <- link_probs %>%
                             impervious_1000 = "% impervious\n(1000 m)", 
                             no.plants = "Plant\nrichness",
                             prop.wood = "% woody\nplants",
-                            prop.alien = "% non-native\nplants",
+                            prop.nonnative = "% non-native\nplants",
                             maint_disturbance = "Disturbance\nintensity",
-                            main_time = "Time\ninvestment"))
+                            maint_time = "Time\ninvestment"))
 
 rich_effects <- rich_effects %>%
   left_join(fit_sig(rich_effects, model = "nb"), by = c("cons_type", "covariate")) %>%
