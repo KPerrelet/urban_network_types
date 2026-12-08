@@ -23,23 +23,19 @@ Raw data (data/01_raw/)
 
 metaweb.csv — The regional metaweb: all known/reported trophic (and other) interactions among taxa, compiled from the literature, before any site-specific filtering. Each row is one interaction.
 
-Source_Name / Target_Name — the two taxa involved in the interaction, at whatever taxonomic rank they were reported at. Source_Rank / Target_Rank — taxonomic rank of Source/Target (Species, Genus, Family, Order). Interaction_Type — type of interaction (e.g. Predation, Parasitism, Detritivore). For parasitism records, Source is the host and Target is the parasite in the raw file; this is corrected in 01_prepare_mw.R.
+Source_Name / Target_Name — the two taxa involved in the interaction, at whatever taxonomic rank they were reported at. Source_Rank / Target_Rank — taxonomic rank of Source/Target (Species, Genus, Family, Order). Interaction_Type — type of interaction (e.g. Predation, Parasitism, Detritivore). 
 
 observed_metaweb.csv — Interactions that were directly observed in the field (rather than inferred from the literature-based metaweb above). Columns: row index, Target_Name, Source_Name. Used in 02_extract_foodweb_metrics.R as an alternative, non-inferred network for a sensitivity comparison against the main (inferred) food webs.
 
 pollinator_interactions.csv — Observed plant–pollinator visitation records, one row per site x pollinator x plant observation.
 
-ugs — site ID. Source_Name — pollinator taxon (genus). Target_Name — plant taxon (genus) visited. These are folded into the final metaweb in 01_prepare_mw.R, since pollination is not captured in the literature-based metaweb.
-
 pollinator_abundance.csv — Same site x pollinator x plant pairs as pollinator_interactions.csv, with abundance (number of pollinator individuals recorded for that pair). Used in figS6.R to account for sampling effort.
-
-df_flowers.xlsx / df_pollinator.xlsx — Raw flower survey and pollinator collection records (with sampling round), from which the occurrence and pollinator files are derived.
 
 fauna_matrix.csv / flora_matrix.csv — Site x taxon occurrence matrices for animals and plants respectively. Rows = sites (ugs), columns = genera; a non-zero value indicates the genus was recorded at that site. flora_matrix.csv covers the basal (plant) resources; fauna_matrix.csv covers all consumer taxa.
 
-fauna_matrix_temporal.csv / flora_matrix_temporal.csv — Temporally explicit versions of the two matrices above: one row per site x sampling round (round: A, B, C = first, second, third visit), with presence/absence (0/1) of each genus. Plants are recorded in the rounds they were found in flower; pollinators in the round they were collected; other arthropods inherit the round(s) in which their host plant was recorded in flower at the same site (all three rounds when the host was never recorded in flower). Collapsing the rounds gives back fauna_matrix.csv / flora_matrix.csv.
+fauna_matrix_temporal.csv / flora_matrix_temporal.csv — Temporally explicit versions of the two matrices above: one row per site x sampling round (round: A, B, C = first, second, third visit), with presence/absence (0/1) of each genus. Collapsing the rounds gives back fauna_matrix.csv / flora_matrix.csv.
 
-fauna_taxo.csv / flora_taxo.csv — Taxonomy lookup tables for the animal and plant genera, respectively, with columns genus, family, order. Used to expand family- or order-level metaweb records down to the genus level for genera that aren't already resolved in the metaweb.
+fauna_taxo.csv / flora_taxo.csv — Taxonomy lookup tables for the animal and plant genera, respectively, with columns genus, family, order. Used to expand family- or order-level metaweb records down to the genus level for genera that are not already resolved in the metaweb.
 
 covariates.csv — Site-level environmental covariates, one row per site (ugs). See the data dictionary below.
 
@@ -49,7 +45,7 @@ covariates.csv — Site-level environmental covariates, one row per site (ugs). 
 
 Processed data (data/02_processed/)
 
-focal_metaweb.csv — The final, cleaned, genus-level metaweb used in all downstream analyses, produced by 01_prepare_mw.R. Columns: Source_Name, Target_Name (both genera, or Detritus). Restricted to genera actually observed in the study, with parasite/host direction corrected, problematic taxa dropped, family/order-level records expanded to genus level, and observed pollinator interactions added.
+focal_metaweb.csv — The final, cleaned, genus-level metaweb used in all downstream analyses, produced by 01_prepare_mw.R. Columns: Source_Name, Target_Name.
 
 fw_properties.csv — Per-site food-web structural metrics, produced by 02_extract_foodweb_metrics.R, calculated separately for three network subsets (type column: Bipartite, Multitrophic, Combined — see below) and merged into one long table. See the data dictionary below for column definitions.
 
@@ -71,7 +67,7 @@ Identifies genera observed in the study that are absent from the metaweb at genu
 
 For each site, subsets the metaweb to the taxa observed at that site and calculates: species richness, number of links, connectance, link density, modularity, nestedness, r50, and the median/skewness/coefficient of variation of node degree. Each metric is also compared to a null model (same number of links, randomly placed among possible consumer links, preserving basal taxa as basal) to obtain a z-score. Splits the full metaweb into three subsets and repeats the site-level calculation for each: Bipartite (basal resource -> primary consumer links only), Multitrophic (consumer -> consumer/predator links only), and Combined (all links). Results are written to fw_properties.csv. Repeats the same calculation using the directly observed (non-inferred) metaweb, written to observed_fw_properties.csv.
 
-02_extract_foodweb_metrics_temporal.R — Same calculations as 02_extract_foodweb_metrics.R, but using fauna_matrix_temporal.csv / flora_matrix_temporal.csv to remove "forbidden" links: within each site, a metaweb link is kept only if the two taxa were recorded in at least one common sampling round (detritus is available in every round). Null networks are constrained in the same way. Results are written to fw_properties_temporal.csv and observed_fw_properties_temporal.csv.
+02_extract_foodweb_metrics_temporal.R — Same calculations as 02_extract_foodweb_metrics.R, but using fauna_matrix_temporal.csv / flora_matrix_temporal.csv to remove "forbidden" links: within each site, a metaweb link is kept only if the two taxa were recorded in at least one common sampling round. Null networks are constrained in the same way. Results are written to fw_properties_temporal.csv and observed_fw_properties_temporal.csv.
 
 
 *********************************
@@ -91,15 +87,15 @@ figS2.R — Produces Fig. S2. Same trophic-guild link-probability analysis as fi
 
 figS3.R — Produces Fig. S3. Same degree-distribution model as fig3.R, but using percent impervious cover at the three spatial scales (150 m, 500 m, 1000 m) as the predictor, as a robustness check for spatial scale.
 
-figS4.R — Produces Fig. S4. Same structural-equation-model (SEM) analysis as fig4.R, but using percent impervious cover at the three spatial scales (150 m, 500 m, 1000 m) as the predictor instead of the full covariate set — the SEM counterpart to figS2.R/figS3.R.
+figS4.R — Produces Fig. S4. Same structural-equation-model (SEM) analysis as fig4.R, but using percent impervious cover at the three spatial scales (150 m, 500 m, 1000 m) as the predictor instead of the full covariate set.
 
 figS5.R — Produces Fig. S5. Rebuilds the focal metaweb from the raw data, then checks how well it predicts the independently observed plant–pollinator interactions in pollinator_interactions.csv. Splits interactions into three categories: predicted by the metaweb and observed ("Observed"), predicted but never observed ("Unobserved"), and observed but not predicted by the metaweb ("Unexpected").
 
-figS6.R — Produces Fig. S6. Site-level version of figS5.R: for each site, calculates the proportion of metaweb-inferred plant–pollinator interactions (among the pollinator and plant genera observed at that site) that were actually observed. Accounts for sampling effort using pollinator_abundance.csv, with binomial models of this proportion against pollinator abundance and by rarefying each site to 10 pollinator individuals (500 random subsamples; 20 and 30 individuals reported as sensitivity checks). Sites with fewer individuals are excluded from the figure.
+figS6.R — Produces Fig. S6. Site-level version of figS5.R: for each site, calculates the proportion of metaweb-inferred plant–pollinator interactions (among the pollinator and plant genera observed at that site) that were actually observed. Accounts for sampling effort using pollinator_abundance.csv.
 
-figS7.R — Produces Fig. S7. Compares the inferred food web (fw_properties.csv) against the independently, directly observed food web (observed_fw_properties.csv) at the same sites. For each structural metric (connectance, nestedness, modularity, robustness, and the z-scored degree median/skewness/CV), calculates the Pearson correlation between the inferred and observed value across sites.
+figS7.R — Produces Fig. S7. Compares the inferred food web (fw_properties.csv) against the directly observed food web (observed_fw_properties.csv) at the same sites. For each structural metric (connectance, nestedness, modularity, robustness, and the z-scored degree median/skewness/CV), calculates the Pearson correlation between the inferred and observed value across sites.
 
-figS8.R — Produces Fig. S8. For both the inferred and independently observed food webs, fits linear models of each structural metric against each environmental covariate, then classifies each metric–covariate relationship by whether the two data sources agree in effect direction and statistical significance (e.g. "Same trend, both significant", "Different trend, observed-only significant").
+figS8.R — Produces Fig. S8. For both the inferred and observed food webs, fits linear models of each structural metric against each environmental covariate, then classifies each metric–covariate relationship by whether the two data sources agree in effect direction and statistical significance.
 
 figS9.R — Produces Fig. S9. For each network type (Bipartite/Multitrophic/Combined), calculates pairwise Pearson correlations among the three z-scored degree-distribution metrics (median, skewness, coefficient of variation).
 
@@ -111,7 +107,7 @@ figS12.R — Produces Fig. S12. For each site, groups the observed fauna genera 
 
 figS13.R — Produces Fig. S13. Classifies fauna taxa into the same three trophic guilds used in fig2.R/figS2.R (primary consumer, omnivore, predator) based on the focal metaweb, then calculates the fraction of each site's consumer richness belonging to each guild. Fits a linear model of each guild's proportion against each environmental covariate.
 
-figS14.R — Produces Fig. S14. Fits the same 18 predictor x network-type structural equation models (SEMs) as fig4.R (predictor -> species richness -> connectance -> modularity/nestedness -> robustness), but instead of a bootstrapped effect-size plot, draws a path diagram for each fitted SEM: edge width reflects the standardized coefficient, edge color indicates effect direction (blue = positive, red = negative, grey = non-significant), and line style indicates significance (solid p < 0.05, dashed p < 0.1).
+figS14.R — Produces Fig. S14. Fits the same 18 predictor x network-type structural equation models (SEMs) as fig4.R (predictor -> species richness -> connectance -> modularity/nestedness -> robustness), but instead of a bootstrapped effect-size plot, draws a path diagram for each fitted SEM.
 
 figS15.R — Produces Fig. S15. Same degree-distribution models as fig3.R, fitted to both fw_properties.csv (original) and fw_properties_temporal.csv (temporally restricted networks), and plotted side by side to compare the two analyses.
 
